@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { trackMetaViewContent } from '@/lib/meta-pixel';
 import {
   ChevronRight,
@@ -20,7 +19,6 @@ import {
   Plus,
   ShoppingBag,
   MessageCircle,
-  Paintbrush,
   Truck,
   Rocket,
   ChevronDown,
@@ -37,7 +35,7 @@ import {
   formatUYU,
 } from '@/lib/catalog';
 import { WHATSAPP_PHONE } from '@/lib/commerce';
-import { useStore, DORSAL_PRICE, PATCH_PRICE } from '@/context/StoreContext';
+import { useStore } from '@/context/StoreContext';
 import { JerseyImage } from './JerseyImage';
 
 export function ProductDetailView({
@@ -47,7 +45,6 @@ export function ProductDetailView({
   product: Product;
   products?: Product[];
 }) {
-  const searchParams = useSearchParams();
   const {
     products: storeProducts,
     favorites,
@@ -57,9 +54,6 @@ export function ProductDetailView({
     showToast,
   } = useStore();
   const products = productsProp ?? storeProducts;
-
-  const urlName = searchParams.get('name');
-  const urlNumber = searchParams.get('number');
 
   const gallery =
     product.gallery && product.gallery.length > 0
@@ -73,10 +67,6 @@ export function ProductDetailView({
   );
   const [selectedSize, setSelectedSize] = useState<JerseySize>(product.defaultSize);
   const [quantity, setQuantity] = useState(1);
-  const [dorsalEnabled, setDorsalEnabled] = useState(Boolean(urlName || urlNumber));
-  const [playerName, setPlayerName] = useState((urlName ?? '').toUpperCase().slice(0, 14));
-  const [playerNumber, setPlayerNumber] = useState((urlNumber ?? '').replace(/\D/g, '').slice(0, 2));
-  const [copaPatch, setCopaPatch] = useState(false);
 
   const [shippingComputedDept, setShippingComputedDept] = useState<string | null>(null);
   const [openAccordion, setOpenAccordion] = useState<'tech' | 'care' | 'policy' | null>('tech');
@@ -95,10 +85,6 @@ export function ProductDetailView({
     setActiveImageIdx(0);
     setSelectedSize(product.defaultSize);
     setSelectedVersion(product.edition === 'Versión Hincha' ? 'Versión Hincha' : 'Versión Jugador');
-    setDorsalEnabled(false);
-    setPlayerName('');
-    setPlayerNumber('');
-    setCopaPatch(false);
   }
 
   useEffect(() => {
@@ -116,10 +102,7 @@ export function ProductDetailView({
         : fanPrice
       : product.priceUYU;
 
-  const customExtra = product.supportsCustomization
-    ? (dorsalEnabled ? DORSAL_PRICE : 0) + (copaPatch ? PATCH_PRICE : 0)
-    : 0;
-  const totalPrice = (baseUnitPrice + customExtra) * quantity;
+  const totalPrice = baseUnitPrice * quantity;
   const savings = product.originalPriceUYU
     ? Math.max(0, product.originalPriceUYU - baseUnitPrice)
     : 0;
@@ -181,25 +164,11 @@ export function ProductDetailView({
     product.edition === 'Retro Histórica' ? 'Retro Histórica' : selectedVersion;
 
   const handleAddToCart = () => {
-    const cleanName = playerName.trim().toUpperCase();
-    const cleanNumber = playerNumber.trim();
-    const hasCustom =
-      product.supportsCustomization &&
-      ((dorsalEnabled && (cleanName.length > 0 || cleanNumber.length > 0)) || copaPatch);
-
     addToCart({
       productId: product.id,
       size: selectedSize,
       version: resolvedVersion,
       unitBasePrice: baseUnitPrice,
-      customization: hasCustom
-        ? {
-            dorsalEnabled: dorsalEnabled && (cleanName.length > 0 || cleanNumber.length > 0),
-            playerName: cleanName,
-            playerNumber: cleanNumber,
-            copaPatch,
-          }
-        : undefined,
       quantity,
       openDrawer: true,
     });
@@ -209,10 +178,6 @@ export function ProductDetailView({
     `Hola Goltex.uy! Quiero pedir fotos reales y confirmar stock de:`,
     `- ${formattedProductTitle} (${resolvedVersion})`,
     `- Talle: ${selectedSize}`,
-    dorsalEnabled && (playerName.trim() || playerNumber.trim())
-      ? `- Estampado: ${playerName.trim().toUpperCase()} #${playerNumber.trim()}`
-      : null,
-    copaPatch ? `- Con Parche Copa` : null,
   ]
     .filter(Boolean)
     .join('\n');
@@ -628,81 +593,7 @@ export function ProductDetailView({
                 )}
               </div>
 
-              {/* 3. Optional Dorsal & Patch Customization */}
-              {product.supportsCustomization && (
-                <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle/50 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-text-primary flex items-center gap-1.5">
-                      <Paintbrush className="w-3.5 h-3.5 text-primary-container" aria-hidden="true" />
-                      3. Personalización opcional
-                    </span>
-                    <span className="text-xs text-text-secondary">
-                      Dorsal +{formatUYU(DORSAL_PRICE)} · Parche +{formatUYU(PATCH_PRICE)}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDorsalEnabled((prev) => !prev)}
-                      className={`min-h-10 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                        dorsalEnabled
-                          ? 'bg-primary-container/15 border-primary-container text-primary-container'
-                          : 'bg-surface-container border-border-subtle text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      {dorsalEnabled ? '✓ Dorsal personalizado' : '+ Agregar nombre y número'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCopaPatch((prev) => !prev)}
-                      className={`min-h-10 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                        copaPatch
-                          ? 'bg-primary-container/15 border-primary-container text-primary-container'
-                          : 'bg-surface-container border-border-subtle text-text-secondary hover:text-text-primary'
-                      }`}
-                    >
-                      {copaPatch ? '✓ Parche Copa incluido' : `+ Parche Copa (+${formatUYU(PATCH_PRICE)})`}
-                    </button>
-                  </div>
-
-                  {dorsalEnabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                      <div className="sm:col-span-2">
-                        <label htmlFor="pdp-player-name" className="block text-xs text-text-secondary mb-1">
-                          Nombre en espalda
-                        </label>
-                        <input
-                          id="pdp-player-name"
-                          type="text"
-                          maxLength={14}
-                          value={playerName}
-                          onChange={(e) => setPlayerName(e.target.value.toUpperCase())}
-                          placeholder="Ej: VALVERDE"
-                          className="w-full min-h-10 bg-surface-container text-text-primary text-sm px-3 py-2 rounded-lg border border-border-subtle focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-container uppercase"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="pdp-player-number" className="block text-xs text-text-secondary mb-1">
-                          Número
-                        </label>
-                        <input
-                          id="pdp-player-number"
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={2}
-                          value={playerNumber}
-                          onChange={(e) => setPlayerNumber(e.target.value.replace(/\D/g, ''))}
-                          placeholder="Ej: 15"
-                          className="w-full min-h-10 bg-surface-container text-text-primary text-sm px-3 py-2 rounded-lg border border-border-subtle focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary-container font-mono"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 4. Quantity & Action Buttons */}
+              {/* 3. Quantity & Action Buttons */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                   <div className="flex items-center justify-between sm:justify-start bg-surface-container rounded-lg p-1 self-start sm:self-auto">
