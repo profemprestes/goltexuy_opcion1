@@ -57,7 +57,8 @@ La aplicación organiza sus vistas públicas, de cuenta, legales y de administra
 | `/sorteo` y `/sorteo/bases` | Registro al sorteo vigente y bases legales de participación. |
 | `/login`, `/registro`, `/recuperar-contrasena`, `/restablecer-contrasena` | Flujo de autenticación con credenciales o Google OAuth y recuperación de contraseña. |
 | `/cuenta` | Panel del cliente autenticado para consultar datos de cuenta y pedidos. |
-| `/admin`, `/admin/productos/nuevo`, `/admin/productos/[uid]` | Panel de administración para gestión CRUD de productos, imágenes, pedidos, sorteos y suscriptores. |
+| `/admin`, `/admin/productos/nuevo`, `/admin/productos/[uid]`, `/admin/campanas`, `/admin/campanas/cargar` | Panel de administración para gestión CRUD de productos, imágenes, pedidos, sorteos, suscriptores y prompts de campañas. |
+| `/og-image` | Vista de tarjeta 1200×630 para captura Open Graph. |
 | `/condiciones` y `/privacidad` | Términos de uso y política de privacidad. |
 
 ## Estructura del proyecto
@@ -67,17 +68,20 @@ El código fuente, los esquemas de datos y los activos públicos se distribuyen 
 ```text
 prisma/
   schema.prisma          # Modelos: Product, ProductImage, Order, User, Account, Session,
-                         # VerificationToken, PasswordResetToken, Subscriber, GiveawayEntry
+                         # VerificationToken, PasswordResetToken, Subscriber, GiveawayEntry, CampaignPrompt
   seed.ts                # Carga inicial del catálogo
   migrations/            # Migraciones SQL de Prisma
 public/
   logos/                 # Emblemas circulares (01_Circular) y horizontales (02_Horizontal)
-  nuevas/, portadas/, images/  # Fotografías y recursos gráficos
+  nuevas/, fondos/, iconos/, images/, referencias/  # Fotografías y recursos gráficos
 src/
+  auth.ts, proxy.ts      # Configuración Auth.js v5 y proxy CSP/headers de seguridad
   app/                   # Rutas App Router, Server Components y Route Handlers (/api/*)
-  components/            # Vistas principales y subdirectorios (admin, auth, catalog, checkout, nueva, sorteo)
+  components/            # Vistas principales y subdirectorios (admin, auth, catalog, checkout, nueva, sorteo, ui)
   context/               # StoreContext (carrito/favoritos en localStorage) y ThemeContext
+  hooks/                 # Hooks compartidos (useIsMobile)
   lib/                   # Lógica de dominio, Prisma, catálogo, comercio, imágenes y utilidades
+  types/                 # Aumentos de tipos globales (next-auth.d.ts)
   generated/prisma/      # Cliente generado por Prisma (no editar manualmente)
 ```
 
@@ -107,6 +111,9 @@ Los Route Handlers bajo `src/app/api/` y `src/app/db-uploads/` exponen los sigui
 | `PATCH` | `/api/admin/orders/[id]` | Actualiza el estado de un pedido. |
 | `GET` / `POST` | `/api/admin/sorteo` | Lista participaciones y gestiona el sorteo desde `/admin`. |
 | `GET` | `/api/admin/subscribers` | Lista los suscriptores registrados desde `/admin`. |
+| `GET` / `POST` | `/api/admin/campanas` | Lista y crea prompts de campañas en `/admin/campanas`. |
+| `DELETE` | `/api/admin/campanas/[id]` | Elimina un prompt de campaña por `id`. |
+| `POST` | `/api/admin/campanas/upload` | Sube imágenes de referencia para campañas. |
 
 ## Scripts disponibles
 
@@ -148,6 +155,37 @@ Para profundizar en el dominio, la arquitectura o las guías operativas, consult
 
 - [GLOSSARY.md](GLOSSARY.md): términos comerciales, logísticos y técnicos del proyecto.
 - [AGENTS.md](AGENTS.md): reglas de arquitectura, seguridad y flujo de trabajo para agentes.
+
+## Local Interface & Invariants
+
+- `[next.config.ts:nextConfig]` — Configures Next.js 16 (`output: 'standalone'`, `typescript.ignoreBuildErrors: false`, `images.dangerouslyAllowSVG: false`, `images.localPatterns`/`remotePatterns`, security/cache `headers()`, and permanent `NUEVAS_REDIRECTS` + `/nueva` `redirects()`).
+- `[prisma.config.ts:default]` — Configures Prisma 7 schema (`prisma/schema.prisma`), migrations (`prisma/migrations`), seed command (`tsx prisma/seed.ts`), and `DATABASE_URL` via `dotenv/config`.
+- `[vitest.config.ts:default]` & `[vitest.setup.ts]` — Runs `src/**/*.{test,spec}.{ts,tsx}` in `jsdom` with `@testing-library/jest-dom/vitest`, excluding `node_modules`, `.next`, and `e2e`.
+- `[playwright.config.ts:default]` — Runs `./e2e` sequentially (`workers: 1`) against `http://localhost:3000` (`pnpm start`).
+- `[eslint.config.mjs:default]` — ESLint 10 flat config extending `eslint-config-next` and ignoring `src/generated/prisma/**`.
+
+## Subdirectories & System Boundaries
+
+- `src`: [./src/README.md](./src/README.md) — Next.js App Router pages/APIs (`./src/app/README.md`), UI components (`./src/components/README.md`), contexts (`./src/context/README.md`), hooks (`./src/hooks/README.md`), domain/server libs (`./src/lib/README.md`), TypeScript augmentations (`./src/types/README.md`), Auth.js config (`src/auth.ts`), and CSP security proxy (`src/proxy.ts`).
+- `prisma`: [./prisma/README.md](./prisma/README.md) — PostgreSQL Prisma schema (`11` models, `2` enums), SQL migration history (`./prisma/migrations/README.md`), catalog/campaign seeding, and DB maintenance scripts.
+- `scripts`: [./scripts/README.md](./scripts/README.md) — Standalone CLI utilities for Stitch route migration export (`export-migration.ts`), Vercel Blob image linking (`link-blob-images.ts`), and `public/nuevas` asset organization (`organize-public-images.ts`).
+- `docs`: [./docs/README.md](./docs/README.md) — Documentation tree including the Design System reference implementation (`./docs/referencia/README.md`).
+
+## Global Invariants
+
+- `[src/lib/commerce.ts]` & `[src/lib/orders.ts:createOrderInquiry]` — Storefront checkout follows a WhatsApp-first confirmation flow; order totals are recomputed server-side from active PostgreSQL `Product` records and PII (`buyerPhone`, `address`, `docCi`) is encrypted at rest via `[src/lib/encryption.ts:encryptField]`.
+- `[src/auth.ts:authConfig]` & `[src/lib/admin-auth.ts:requireAdminSession]` — Sessions use JWT strategy with `passwordChangedAt` revocation checks; `/admin` and `/api/admin/*` strictly require `role === 'ADMIN'`.
+- `[src/proxy.ts:proxy]` & `[next.config.ts:images]` — All matched routes receive per-request CSP nonces and `X-Frame-Options: DENY`; `next/image` sources are gated by `classifyImageSrc` and `localPatterns`/`remotePatterns`.
+
+## Global Side Effects
+
+- PostgreSQL persistence via Prisma 7 (`@prisma/adapter-pg`) across `products`, `product_images`, `orders`, `users`, `accounts`, `sessions`, `verification_tokens`, `password_reset_tokens`, `subscribers`, `giveaway_entries`, and `campaign_prompts`.
+- External integrations: Vercel Blob (`@vercel/blob`), Google Gemini (`@google/genai`), Meta Pixel (`fbq`), and Zernio (`https://zernio.com/api/v1/events`).
+
+## System Verification
+
+- Run: `pnpm test`
+- Full quality gates: `pnpm test:gates`
 - [CONTRIBUTING.md](CONTRIBUTING.md): guía para contribuir, ejecutar gates y abrir pull requests.
 - [CHANGELOG.md](CHANGELOG.md): registro de cambios por versión.
 - [DESIGN.md](DESIGN.md): especificación del sistema visual.
